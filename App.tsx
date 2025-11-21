@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
@@ -7,6 +6,7 @@ import TicketDetail from './components/TicketDetail';
 import NotificationToast from './components/NotificationToast';
 import AdminPanel from './components/AdminPanel';
 import { User, Ticket, TicketStatus, TicketPriority, TicketCategory, Notification, Comment } from './types';
+import { storageService } from './services/storage';
 import { 
   LayoutDashboard, 
   PlusCircle, 
@@ -25,71 +25,15 @@ import {
   Moon
 } from 'lucide-react';
 
-// --- Mock Data ---
-const MOCK_USERS: User[] = [
-  { id: 'u1', name: 'Rajesh Kumar', email: 'user@ms.com', role: 'customer', department: 'Sales', avatarUrl: '' },
-  { id: 'u2', name: 'Anita Singh', email: 'anita.s@ms.com', role: 'customer', department: 'HR', avatarUrl: '' },
-  { id: 'tech1', name: 'Suresh Patel', email: 'tech@ms.com', role: 'technician', department: 'Maintenance', avatarUrl: '' },
-  { id: 'admin1', name: 'Vikram Malhotra', email: 'admin@ms.com', role: 'admin', department: 'Admin', avatarUrl: '' },
-];
-
-const MOCK_TICKETS: Ticket[] = [
-  {
-    id: 'INC-2024-001',
-    subject: 'VPN Connection Failing',
-    description: 'Unable to connect to corporate VPN from remote location since morning update.',
-    status: TicketStatus.OPEN,
-    priority: TicketPriority.HIGH,
-    category: TicketCategory.IT_SUPPORT,
-    createdAt: '2024-05-10T09:30:00',
-    updatedAt: '2024-05-10T09:30:00',
-    requester: MOCK_USERS[0],
-    assignedTo: MOCK_USERS[2],
-    comments: []
-  },
-  {
-    id: 'INC-2024-002',
-    subject: 'Printer Jam on 3rd Floor',
-    description: 'Main corridor printer is stuck.',
-    status: TicketStatus.IN_PROGRESS,
-    priority: TicketPriority.MEDIUM,
-    category: TicketCategory.FACILITIES,
-    createdAt: '2024-05-09T14:15:00',
-    updatedAt: '2024-05-10T10:00:00',
-    requester: MOCK_USERS[1],
-    assignedTo: MOCK_USERS[2],
-    comments: []
-  },
-  {
-    id: 'INC-2024-003',
-    subject: 'SAP Access Request',
-    description: 'Need access to SAP module MM for new joinee.',
-    status: TicketStatus.RESOLVED,
-    priority: TicketPriority.LOW,
-    category: TicketCategory.IT_SUPPORT,
-    createdAt: '2024-05-08T11:00:00',
-    updatedAt: '2024-05-09T16:30:00',
-    requester: MOCK_USERS[0],
-    comments: []
-  },
-  {
-    id: 'INC-2024-004',
-    subject: 'AC Not Cooling in Conference Room B',
-    description: 'Meeting scheduled at 2 PM, AC is blowing warm air.',
-    status: TicketStatus.OPEN,
-    priority: TicketPriority.CRITICAL,
-    category: TicketCategory.FACILITIES,
-    createdAt: '2024-05-10T11:45:00',
-    updatedAt: '2024-05-10T11:45:00',
-    requester: MOCK_USERS[3],
-    comments: []
-  }
-];
-
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [view, setView] = useState<'dashboard' | 'create' | 'list' | 'detail' | 'admin'>('dashboard');
-  const [tickets, setTickets] = useState<Ticket[]>(MOCK_TICKETS);
+  
+  // Data State (Loaded from Storage)
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -99,8 +43,12 @@ const App: React.FC = () => {
   // Ticket List State
   const [filterStatus, setFilterStatus] = useState<string>('All');
 
-  // --- Session & Theme Management ---
+  // --- Initialization ---
   useEffect(() => {
+    // Initialize Storage (Mock Backend)
+    storageService.init();
+
+    // Load Session
     const savedUser = localStorage.getItem('iserve_user');
     if (savedUser) {
       try {
@@ -112,7 +60,7 @@ const App: React.FC = () => {
       }
     }
 
-    // Theme Init
+    // Load Theme
     const savedTheme = localStorage.getItem('theme');
     if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
       setDarkMode(true);
@@ -121,7 +69,26 @@ const App: React.FC = () => {
       setDarkMode(false);
       document.documentElement.classList.remove('dark');
     }
+
+    // Load Data
+    fetchData();
   }, []);
+
+  const fetchData = async () => {
+    setIsLoadingData(true);
+    try {
+      const [fetchedTickets, fetchedUsers] = await Promise.all([
+        storageService.getTickets(),
+        storageService.getUsers()
+      ]);
+      setTickets(fetchedTickets);
+      setUsers(fetchedUsers);
+    } catch (error) {
+      console.error("Error loading data", error);
+    } finally {
+      setIsLoadingData(false);
+    }
+  };
 
   const toggleTheme = () => {
     if (darkMode) {
@@ -158,7 +125,7 @@ const App: React.FC = () => {
   // --- Email Simulation ---
   const sendSimulatedEmail = (to: string, subject: string) => {
     console.log(`[EMAIL SERVICE] Sending email to ${to}: ${subject}`);
-    addNotification('Email Notification Sent', `Notification sent to ${to}`, 'info');
+    // Just a UI feedback, not adding a toast for every email to avoid clutter
   };
 
   // --- Handlers ---
@@ -166,6 +133,7 @@ const App: React.FC = () => {
     setUser(userData);
     localStorage.setItem('iserve_user', JSON.stringify(userData));
     addNotification('Welcome Back', `Logged in as ${userData.name}`, 'success');
+    fetchData(); // Refresh data on login to ensure sync
   };
 
   const handleLogout = () => {
@@ -176,8 +144,8 @@ const App: React.FC = () => {
     addNotification('Logged Out', 'You have been successfully logged out', 'info');
   };
 
-  const handleCreateTicket = (data: any) => {
-    const newTicket: Ticket = {
+  const handleCreateTicket = async (data: any) => {
+    const newTicketData: Ticket = {
       id: `INC-2024-${String(tickets.length + 1).padStart(3, '0')}`,
       ...data,
       createdAt: new Date().toISOString(),
@@ -185,12 +153,16 @@ const App: React.FC = () => {
       requester: user!,
       comments: []
     };
-    setTickets([newTicket, ...tickets]);
-    setView('list');
-    addNotification('Ticket Created', `Ticket ${newTicket.id} created successfully`, 'success');
-    sendSimulatedEmail(user!.email, `Ticket Received: ${newTicket.id}`);
-    // Notify admins
-    sendSimulatedEmail('admin@ms.com', `New Ticket Alert: ${newTicket.subject}`);
+
+    try {
+      const createdTicket = await storageService.createTicket(newTicketData);
+      setTickets([createdTicket, ...tickets]);
+      setView('list');
+      addNotification('Ticket Created', `Ticket ${createdTicket.id} created successfully`, 'success');
+      sendSimulatedEmail(user!.email, `Ticket Received: ${createdTicket.id}`);
+    } catch (error) {
+      addNotification('Error', 'Failed to create ticket', 'error');
+    }
   };
 
   const handleViewTicket = (id: string) => {
@@ -198,53 +170,54 @@ const App: React.FC = () => {
     setView('detail');
   };
 
-  const handleTicketUpdate = (ticketId: string, updates: Partial<Ticket>) => {
-    setTickets(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        const updatedTicket = { ...t, ...updates, updatedAt: new Date().toISOString() };
-        
-        // Notifications triggers
-        if (updates.status && updates.status !== t.status) {
-          addNotification('Status Updated', `Ticket status changed to ${updates.status}`, 'info');
-          sendSimulatedEmail(t.requester.email, `Ticket ${t.id} Update: Status is now ${updates.status}`);
-        }
-        
-        if (updates.assignedTo && updates.assignedTo.id !== t.assignedTo?.id) {
-           addNotification('Ticket Assigned', `Assigned to ${updates.assignedTo.name}`, 'info');
-           sendSimulatedEmail(updates.assignedTo.email, `You have been assigned ticket ${t.id}`);
-        }
-        
-        return updatedTicket;
+  const handleTicketUpdate = async (ticketId: string, updates: Partial<Ticket>) => {
+    const ticketToUpdate = tickets.find(t => t.id === ticketId);
+    if (!ticketToUpdate) return;
+
+    const updatedTicket = { ...ticketToUpdate, ...updates, updatedAt: new Date().toISOString() };
+    
+    try {
+      await storageService.updateTicket(updatedTicket);
+      
+      setTickets(prev => prev.map(t => t.id === ticketId ? updatedTicket : t));
+      addNotification('Success', 'Ticket updated successfully', 'success');
+
+      // Notifications triggers
+      if (updates.status && updates.status !== ticketToUpdate.status) {
+        sendSimulatedEmail(ticketToUpdate.requester.email, `Ticket ${ticketToUpdate.id} Update: Status is now ${updates.status}`);
       }
-      return t;
-    }));
-    addNotification('Success', 'Ticket updated successfully', 'success');
+    } catch (error) {
+      addNotification('Error', 'Failed to update ticket', 'error');
+    }
   };
 
-  const handleAddComment = (ticketId: string, commentData: Omit<Comment, 'id' | 'timestamp'>) => {
-    setTickets(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        const newComment: Comment = {
-           id: Math.random().toString(36).substr(2, 9),
-           timestamp: new Date().toISOString(),
-           ...commentData
-        };
-        
-        // Notify relevant parties
-        if (!commentData.isInternal && user?.id !== t.requester.id) {
-           sendSimulatedEmail(t.requester.email, `New comment on ticket ${t.id}`);
-        }
-        if (t.assignedTo && user?.id !== t.assignedTo.id) {
-           sendSimulatedEmail(t.assignedTo.email, `New comment on ticket ${t.id}`);
-        }
+  const handleAddComment = async (ticketId: string, commentData: Omit<Comment, 'id' | 'timestamp'>) => {
+    const ticket = tickets.find(t => t.id === ticketId);
+    if (!ticket) return;
 
-        return {
-          ...t,
-          comments: [...t.comments, newComment]
-        };
-      }
-      return t;
-    }));
+    const newComment: Comment = {
+       id: Math.random().toString(36).substr(2, 9),
+       timestamp: new Date().toISOString(),
+       ...commentData
+    };
+
+    try {
+      await storageService.addComment(ticketId, newComment);
+      
+      setTickets(prev => prev.map(t => {
+        if (t.id === ticketId) {
+          return { ...t, comments: [...t.comments, newComment] };
+        }
+        return t;
+      }));
+
+       // Notify relevant parties
+       if (!commentData.isInternal && user?.id !== ticket.requester.id) {
+          sendSimulatedEmail(ticket.requester.email, `New comment on ticket ${ticket.id}`);
+       }
+    } catch (error) {
+      addNotification('Error', 'Failed to post comment', 'error');
+    }
   };
 
   // --- RBAC Logic ---
@@ -286,12 +259,16 @@ const App: React.FC = () => {
   };
 
   if (!user) {
-    return <Login onLogin={handleLogin} />;
+    return (
+      <>
+        <NotificationToast notifications={notifications} onDismiss={removeNotification} />
+        <Login onLogin={handleLogin} />
+      </>
+    );
   }
 
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-900 font-sans transition-colors duration-200">
-      <NotificationToast notifications={notifications} onDismiss={removeNotification} />
       
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
@@ -445,127 +422,139 @@ const App: React.FC = () => {
 
         {/* Main Scroll Area */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-8">
-          {view === 'dashboard' && <Dashboard tickets={getVisibleTickets()} />}
-          
-          {view === 'create' && (
-            <CreateTicket 
-              currentUser={user} 
-              onCreate={handleCreateTicket} 
-              onCancel={() => setView('dashboard')} 
-            />
-          )}
-
-          {view === 'admin' && user.role === 'admin' && (
-            <AdminPanel users={MOCK_USERS} />
-          )}
-
-          {view === 'detail' && selectedTicket && (
-             <TicketDetail 
-               ticket={selectedTicket}
-               currentUser={user}
-               users={MOCK_USERS}
-               onUpdate={handleTicketUpdate}
-               onAddComment={handleAddComment}
-               onBack={() => setView('list')}
-             />
-          )}
-
-          {view === 'list' && (
-            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden animate-fade-in transition-colors duration-200">
-              <div className="p-6 border-b border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold text-gray-800 dark:text-white">Ticket History</h2>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Manage and track your service requests</p>
-                </div>
-                <div className="flex items-center gap-2">
-                   <Filter className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                   <select 
-                     className="text-sm border border-gray-300 dark:border-slate-600 rounded-md focus:ring-blue-500 focus:border-blue-500 p-1.5 bg-white dark:bg-slate-700 dark:text-white outline-none"
-                     value={filterStatus}
-                     onChange={(e) => setFilterStatus(e.target.value)}
-                   >
-                     <option value="All">All Status</option>
-                     {Object.values(TicketStatus).map(s => <option key={s} value={s}>{s}</option>)}
-                   </select>
-                </div>
-              </div>
-              
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead className="bg-gray-50 dark:bg-slate-700/50 text-gray-500 dark:text-gray-400 text-xs uppercase font-semibold">
-                    <tr>
-                      <th className="px-6 py-4">Ticket ID</th>
-                      <th className="px-6 py-4">Subject</th>
-                      <th className="px-6 py-4">Category</th>
-                      <th className="px-6 py-4">Priority</th>
-                      <th className="px-6 py-4">Status</th>
-                      <th className="px-6 py-4">Assigned To</th>
-                      <th className="px-6 py-4 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
-                    {filteredTickets.map((ticket) => (
-                      <tr key={ticket.id} className="hover:bg-blue-50/50 dark:hover:bg-slate-700/50 transition-colors group">
-                        <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-200 flex items-center gap-2">
-                          <TicketIcon className="w-4 h-4 text-gray-400 dark:text-gray-500" />
-                          {ticket.id}
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="text-sm font-medium text-gray-900 dark:text-gray-200">{ticket.subject}</p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">{ticket.description}</p>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
-                           <span className="bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 px-2 py-1 rounded text-xs">{ticket.category}</span>
-                        </td>
-                        <td className="px-6 py-4 text-sm">
-                           <span className={`${getPriorityColor(ticket.priority)}`}>{ticket.priority}</span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(ticket.status)}`}>
-                            {ticket.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                           {ticket.assignedTo ? (
-                             <div className="flex items-center gap-2">
-                               <div className="w-5 h-5 bg-blue-100 dark:bg-blue-900/50 rounded-full flex items-center justify-center text-[10px] font-bold text-blue-600 dark:text-blue-300">
-                                 {ticket.assignedTo.name.charAt(0)}
-                               </div>
-                               <span className="truncate max-w-[100px]">{ticket.assignedTo.name}</span>
-                             </div>
-                           ) : <span className="text-gray-400 dark:text-gray-500 italic">Unassigned</span>}
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                           <button 
-                             onClick={() => handleViewTicket(ticket.id)}
-                             className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium hover:bg-blue-50 dark:hover:bg-blue-900/20 px-3 py-1 rounded transition flex items-center gap-1 ml-auto"
-                           >
-                             Manage <ChevronRight size={14} />
-                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredTickets.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 flex flex-col items-center justify-center">
-                          <div className="w-12 h-12 bg-gray-100 dark:bg-slate-700 rounded-full flex items-center justify-center mb-3 text-gray-400 dark:text-gray-500">
-                             <Search className="w-6 h-6" />
-                          </div>
-                          <p className="font-medium">No tickets found</p>
-                          <p className="text-sm text-gray-400 dark:text-gray-500">Try adjusting your filters or search criteria.</p>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="px-6 py-4 border-t border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 flex justify-between items-center">
-                 <span className="text-xs text-gray-500 dark:text-gray-400">Showing {filteredTickets.length} tickets</span>
+          {isLoadingData ? (
+            <div className="flex items-center justify-center h-full">
+              <div className="flex flex-col items-center">
+                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                 <p className="mt-4 text-gray-500 dark:text-gray-400">Loading i-Serve System...</p>
               </div>
             </div>
+          ) : (
+            <>
+              {view === 'dashboard' && <Dashboard tickets={getVisibleTickets()} />}
+              
+              {view === 'create' && (
+                <CreateTicket 
+                  currentUser={user} 
+                  onCreate={handleCreateTicket} 
+                  onCancel={() => setView('dashboard')} 
+                />
+              )}
+
+              {view === 'admin' && user.role === 'admin' && (
+                <AdminPanel users={users} onNotify={addNotification} />
+              )}
+
+              {view === 'detail' && selectedTicket && (
+                 <TicketDetail 
+                   ticket={selectedTicket}
+                   currentUser={user}
+                   users={users}
+                   onUpdate={handleTicketUpdate}
+                   onAddComment={handleAddComment}
+                   onBack={() => setView('list')}
+                 />
+              )}
+
+              {view === 'list' && (
+                <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden animate-fade-in transition-colors duration-200">
+                  <div className="p-6 border-b border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-lg font-bold text-gray-800 dark:text-white">Ticket History</h2>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">Manage and track your service requests</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                       <Filter className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                       <select 
+                         className="text-sm border border-gray-300 dark:border-slate-600 rounded-md focus:ring-blue-500 focus:border-blue-500 p-1.5 bg-white dark:bg-slate-700 dark:text-white outline-none"
+                         value={filterStatus}
+                         onChange={(e) => setFilterStatus(e.target.value)}
+                       >
+                         <option value="All">All Status</option>
+                         {Object.values(TicketStatus).map(s => <option key={s} value={s}>{s}</option>)}
+                       </select>
+                    </div>
+                  </div>
+                  
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-gray-50 dark:bg-slate-700/50 text-gray-500 dark:text-gray-400 text-xs uppercase font-semibold">
+                        <tr>
+                          <th className="px-6 py-4">Ticket ID</th>
+                          <th className="px-6 py-4">Subject</th>
+                          <th className="px-6 py-4">Category</th>
+                          <th className="px-6 py-4">Priority</th>
+                          <th className="px-6 py-4">Status</th>
+                          <th className="px-6 py-4">Assigned To</th>
+                          <th className="px-6 py-4 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+                        {filteredTickets.map((ticket) => (
+                          <tr key={ticket.id} className="hover:bg-blue-50/50 dark:hover:bg-slate-700/50 transition-colors group">
+                            <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-200 flex items-center gap-2">
+                              <TicketIcon className="w-4 h-4 text-gray-400 dark:text-gray-500" />
+                              {ticket.id}
+                            </td>
+                            <td className="px-6 py-4">
+                              <p className="text-sm font-medium text-gray-900 dark:text-gray-200">{ticket.subject}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-xs">{ticket.description}</p>
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
+                               <span className="bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 px-2 py-1 rounded text-xs">{ticket.category}</span>
+                            </td>
+                            <td className="px-6 py-4 text-sm">
+                               <span className={`${getPriorityColor(ticket.priority)}`}>{ticket.priority}</span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(ticket.status)}`}>
+                                {ticket.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                               {ticket.assignedTo ? (
+                                 <div className="flex items-center gap-2">
+                                   <div className="w-5 h-5 bg-blue-100 dark:bg-blue-900/50 rounded-full flex items-center justify-center text-[10px] font-bold text-blue-600 dark:text-blue-300">
+                                     {ticket.assignedTo.name.charAt(0)}
+                                   </div>
+                                   <span className="truncate max-w-[100px]">{ticket.assignedTo.name}</span>
+                                 </div>
+                               ) : <span className="text-gray-400 dark:text-gray-500 italic">Unassigned</span>}
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                               <button 
+                                 onClick={() => handleViewTicket(ticket.id)}
+                                 className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium hover:bg-blue-50 dark:hover:bg-blue-900/20 px-3 py-1 rounded transition flex items-center gap-1 ml-auto"
+                               >
+                                 Manage <ChevronRight size={14} />
+                               </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {filteredTickets.length === 0 && (
+                          <tr>
+                            <td colSpan={7} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 flex flex-col items-center justify-center">
+                              <div className="w-12 h-12 bg-gray-100 dark:bg-slate-700 rounded-full flex items-center justify-center mb-3 text-gray-400 dark:text-gray-500">
+                                 <Search className="w-6 h-6" />
+                              </div>
+                              <p className="font-medium">No tickets found</p>
+                              <p className="text-sm text-gray-400 dark:text-gray-500">Try adjusting your filters or search criteria.</p>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="px-6 py-4 border-t border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 flex justify-between items-center">
+                     <span className="text-xs text-gray-500 dark:text-gray-400">Showing {filteredTickets.length} tickets</span>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>
+      <NotificationToast notifications={notifications} onDismiss={removeNotification} />
     </div>
   );
 };

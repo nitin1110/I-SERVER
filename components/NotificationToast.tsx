@@ -28,11 +28,11 @@ const NotificationToast: React.FC<NotificationToastProps> = ({ notifications, on
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-3 max-w-sm w-full">
+    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-3 max-w-sm w-full pointer-events-none">
       {notifications.map((notification) => (
         <div 
           key={notification.id}
-          className={`flex items-start gap-3 p-4 rounded-lg shadow-lg border animate-slide-in ${getBgColor(notification.type)} transition-colors duration-200`}
+          className={`pointer-events-auto flex items-start gap-3 p-4 rounded-lg shadow-lg border animate-slide-in ${getBgColor(notification.type)} transition-colors duration-200`}
         >
           <div className="flex-shrink-0 mt-0.5">
             {getIcon(notification.type)}

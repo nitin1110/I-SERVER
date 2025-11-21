@@ -1,3 +1,5 @@
+
+
 export enum TicketStatus {
   OPEN = 'Open',
   IN_PROGRESS = 'In Progress',
@@ -31,6 +33,7 @@ export interface User {
   role: 'admin' | 'customer' | 'technician';
   department: string;
   avatarUrl: string;
+  password?: string; // Added for simulated backend auth
 }
 
 export interface Comment {
@@ -68,4 +71,13 @@ export interface Notification {
   message: string;
   type: 'success' | 'info' | 'warning' | 'error';
   timestamp: number;
+}
+
+export interface SystemLog {
+  id: string;
+  action: string;
+  details: string;
+  performedBy: string;
+  timestamp: string;
+  type: 'info' | 'warning' | 'error';
 }

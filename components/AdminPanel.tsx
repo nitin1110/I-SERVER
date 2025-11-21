@@ -1,6 +1,6 @@
-
-import React, { useState } from 'react';
-import { User } from '../types';
+import React, { useState, useEffect } from 'react';
+import { User, SystemLog } from '../types';
+import { storageService } from '../services/storage';
 import { 
   Users, 
   Shield, 
@@ -12,16 +12,23 @@ import {
   Bell,
   Lock,
   UserPlus,
-  Trash2
+  Trash2,
+  Download,
+  FileText,
+  RefreshCw,
+  AlertOctagon
 } from 'lucide-react';
 
 interface AdminPanelProps {
   users: User[];
+  onNotify: (title: string, message: string, type: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
-const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
+const AdminPanel: React.FC<AdminPanelProps> = ({ users, onNotify }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'settings' | 'logs'>('users');
   const [searchTerm, setSearchTerm] = useState('');
+  const [logs, setLogs] = useState<SystemLog[]>([]);
+  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   
   // Mock System Settings State
   const [settings, setSettings] = useState({
@@ -31,8 +38,27 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
     twoFactorAuth: false
   });
 
+  useEffect(() => {
+    if (activeTab === 'logs') {
+        fetchLogs();
+    }
+  }, [activeTab]);
+
+  const fetchLogs = async () => {
+      setIsLoadingLogs(true);
+      try {
+          const data = await storageService.getLogs();
+          setLogs(data);
+      } catch (e) {
+          console.error("Failed to fetch logs");
+      } finally {
+          setIsLoadingLogs(false);
+      }
+  };
+
   const toggleSetting = (key: keyof typeof settings) => {
     setSettings(prev => ({ ...prev, [key]: !prev[key] }));
+    onNotify('Setting Updated', `${String(key)} has been ${!settings[key] ? 'enabled' : 'disabled'}`, 'info');
   };
 
   const filteredUsers = users.filter(u => 
@@ -46,6 +72,39 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
       case 'technician': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
       default: return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
     }
+  };
+
+  const handleBackup = async () => {
+    try {
+        onNotify('Backup Started', 'Preparing system data...', 'info');
+        const data = await storageService.getBackup();
+        
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `iserve_backup_${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        onNotify('Backup Complete', 'System data downloaded successfully', 'success');
+    } catch (e) {
+        onNotify('Backup Failed', 'Could not generate backup', 'error');
+    }
+  };
+
+  const handlePurgeLogs = async () => {
+      if(window.confirm("WARNING: Are you sure you want to delete all audit logs? This action cannot be undone.")) {
+          try {
+            await storageService.purgeLogs();
+            setLogs([]);
+            onNotify('Logs Purged', 'Audit history has been cleared', 'success');
+          } catch (e) {
+            onNotify('Error', 'Failed to purge logs', 'error');
+          }
+      }
   };
 
   return (
@@ -68,6 +127,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'settings' ? 'bg-blue-600 text-white' : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700'}`}
           >
             Settings
+          </button>
+          <button 
+            onClick={() => setActiveTab('logs')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'logs' ? 'bg-blue-600 text-white' : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700'}`}
+          >
+            Audit Logs
           </button>
         </div>
       </div>
@@ -104,7 +169,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
       </div>
 
       {activeTab === 'users' && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden animate-fade-in">
           <div className="p-6 border-b border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
              <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
@@ -171,7 +236,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
       )}
 
       {activeTab === 'settings' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
               <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2 mb-4">
                 <Server className="w-5 h-5 text-blue-600 dark:text-blue-400" /> System Control
@@ -240,17 +305,90 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ users }) => {
                <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2 mb-4">
                  <Database className="w-5 h-5 text-blue-600 dark:text-blue-400" /> Database Operations
                </h3>
-               <div className="flex gap-4">
-                  <button className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">
-                     Backup Data
+               <div className="flex flex-wrap gap-4">
+                  <button 
+                    onClick={handleBackup}
+                    className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition"
+                  >
+                     <Download className="w-4 h-4" /> Backup Data
                   </button>
-                  <button className="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">
-                     View Audit Logs
+                  <button 
+                    onClick={() => setActiveTab('logs')}
+                    className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition"
+                  >
+                     <FileText className="w-4 h-4" /> View Audit Logs
                   </button>
-                  <button className="px-4 py-2 border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 ml-auto">
-                     Purge Old Logs
+                  <button 
+                    onClick={handlePurgeLogs}
+                    className="flex items-center gap-2 px-4 py-2 border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 ml-auto transition"
+                  >
+                     <Trash2 className="w-4 h-4" /> Purge Old Logs
                   </button>
                </div>
+           </div>
+        </div>
+      )}
+
+      {activeTab === 'logs' && (
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden animate-fade-in">
+           <div className="p-6 border-b border-gray-100 dark:border-slate-700 flex justify-between items-center">
+               <div>
+                   <h3 className="font-bold text-gray-800 dark:text-white">System Audit Logs</h3>
+                   <p className="text-sm text-gray-500 dark:text-gray-400">Track user activity and system events</p>
+               </div>
+               <button 
+                 onClick={fetchLogs}
+                 className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full transition"
+                 title="Refresh Logs"
+               >
+                 <RefreshCw className={`w-5 h-5 text-gray-500 ${isLoadingLogs ? 'animate-spin' : ''}`} />
+               </button>
+           </div>
+           
+           <div className="overflow-x-auto max-h-[500px]">
+               <table className="w-full text-left">
+                   <thead className="bg-gray-50 dark:bg-slate-700/50 text-xs uppercase text-gray-500 dark:text-gray-400 font-semibold sticky top-0">
+                       <tr>
+                           <th className="px-6 py-3">Timestamp</th>
+                           <th className="px-6 py-3">Action</th>
+                           <th className="px-6 py-3">Performed By</th>
+                           <th className="px-6 py-3">Details</th>
+                       </tr>
+                   </thead>
+                   <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+                       {logs.map(log => (
+                           <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/50 transition">
+                               <td className="px-6 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                   {new Date(log.timestamp).toLocaleString()}
+                               </td>
+                               <td className="px-6 py-3">
+                                   <span className={`
+                                       text-xs font-medium px-2 py-0.5 rounded
+                                       ${log.type === 'info' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : 
+                                         log.type === 'warning' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 
+                                         'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300'}
+                                   `}>
+                                       {log.action}
+                                   </span>
+                               </td>
+                               <td className="px-6 py-3 text-sm text-gray-800 dark:text-gray-200">
+                                   {log.performedBy}
+                               </td>
+                               <td className="px-6 py-3 text-sm text-gray-600 dark:text-gray-400">
+                                   {log.details}
+                               </td>
+                           </tr>
+                       ))}
+                       {logs.length === 0 && (
+                           <tr>
+                               <td colSpan={4} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                   <AlertOctagon className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                                   No logs found
+                               </td>
+                           </tr>
+                       )}
+                   </tbody>
+               </table>
            </div>
         </div>
       )}

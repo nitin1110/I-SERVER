@@ -1,5 +1,7 @@
+
 import React, { useState } from 'react';
 import { User } from '../types';
+import { storageService } from '../services/storage';
 import { 
   Shield, 
   Lock, 
@@ -39,65 +41,28 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   const [error, setError] = useState('');
   const [showHint, setShowHint] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
     
-    // Simulate network request & validation
-    setTimeout(() => {
-      let userData: User | null = null;
-      
-      // Mock Authentication Database
-      if (email === 'admin@ms.com' && password === 'admin123') {
-        userData = {
-            id: 'admin1',
-            name: 'Vikram Malhotra',
-            email: 'admin@ms.com',
-            role: 'admin',
-            department: 'System Administration',
-            avatarUrl: 'https://i.pravatar.cc/150?u=admin'
-        };
-      } else if (email === 'tech@ms.com' && password === 'tech123') {
-        userData = {
-            id: 'tech1',
-            name: 'Suresh Patel',
-            email: 'tech@ms.com',
-            role: 'technician',
-            department: 'Maintenance',
-            avatarUrl: 'https://i.pravatar.cc/150?u=tech'
-        };
-      } else if (email === 'user@ms.com' && password === 'user123') {
-         userData = {
-            id: 'u1',
-            name: 'Rajesh Kumar',
-            email: 'user@ms.com',
-            role: 'customer',
-            department: 'Sales Operations',
-            avatarUrl: 'https://i.pravatar.cc/150?u=user'
-        };
-      } else {
-         // Allow "simulated" login for random emails for demo purposes if they follow format
-         // In a real app, this block wouldn't exist without backend verification
-         if (email.includes('@') && password.length > 3) {
-             // Fail strictly for demo credentials mismatches, but allow custom inputs for testing
-             // if they aren't the hardcoded ones.
-             // Actually, let's keep it strict to the hint or fail.
-             // BUT, if someone registered, they are in memory? No, local state resets on refresh.
-             // So we strictly check the mocks OR fail.
-         }
-      }
-
-      if (userData) {
-        onLogin(userData);
-      } else {
-        setError('Invalid credentials. Please check the demo hints below.');
+    try {
+        // Use backend storage service
+        const userData = await storageService.authenticate(email, password);
+        
+        if (userData) {
+            onLogin(userData);
+        } else {
+            setError('Invalid email or password. Please try again.');
+            setIsLoading(false);
+        }
+    } catch (err) {
+        setError('An error occurred during login.');
         setIsLoading(false);
-      }
-    }, 1000);
+    }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     
@@ -108,18 +73,23 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
 
     setIsLoading(true);
 
-    // Simulate API Call for Registration
-    setTimeout(() => {
-        const newUser: User = {
-            id: `new_${Date.now()}`,
-            name: regName,
-            email: regEmail,
-            role: regRole,
-            department: regDept,
-            avatarUrl: ''
-        };
+    const newUser: User = {
+        id: `new_${Date.now()}`,
+        name: regName,
+        email: regEmail,
+        role: regRole,
+        department: regDept,
+        avatarUrl: '',
+        password: regPassword // Storing password for the mock backend
+    };
+
+    try {
+        await storageService.registerUser(newUser);
         onLogin(newUser);
-    }, 1000);
+    } catch (err: any) {
+        setError(err.message || 'Registration failed. Email might be taken.');
+        setIsLoading(false);
+    }
   };
 
   const fillCredentials = (role: 'admin' | 'tech' | 'user') => {
